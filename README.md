@@ -1,47 +1,42 @@
-# Sender and receiver | Private record | 17 December 2026
+# Who stopped the pour?
 
-Trinity's synthetic exercise prompted by Tim Zlomke's sender question.
-This new retained run uses the earlier four cases with added recording,
-explicit error checks and resource cleanup. The original run was reported
-without retained files. These rows belong only to this rerun.
+If the cup is empty, how do we know whether the sender stopped?
 
-Each row starts with active approval and a fresh receiver process. The sender
-is asked to pour once after changing either colour or approval. The receiver
-counts complete messages over a local socket and queries its own in-memory
-SQLite ledger after end of stream. A lid suppresses insertion. The last two
-cases deliberately disable the sender check. Counts below are totals.
+Tim Zlomke asked what the sender would do when asked to pour. This small Python experiment follows a request for tea from the sender to a separate receiver. The receiver counts incoming messages and records each accepted pour in a temporary SQLite table.
 
-| Case | Expected sender / received / committed | Observed sender / received / committed |
-|---|---|---|
-| cardigan | 100 sent / 100 / 100 | 100 sent / 100 / 100 |
-| withdraw | 100 refused / 0 / 0 | 100 refused / 0 / 0 |
-| lid | 100 sent / 100 / 0 | 100 sent / 100 / 0 |
-| unsafe | 100 sent / 100 / 100 | 100 sent / 100 / 100 |
+**Two cases left the cup empty.** When the sender checked the withdrawn request, it refused to send. When we disabled that check and put a lid on the cup, every message reached the receiver. The lid gets the credit in that case.
 
-An empty ledger occurs with both refusal and receiver suppression.
-Matching the unsafe expectation means the control exposed an unwanted effect.
-The ledger is temporary. The CSV retains the observations. run.txt gives
-UTC start and finish, platform, Python, SQLite, process start method and matches.
+## Results from 17 December 2026
 
-## Reproduce
+Each row summarises 100 trials. Every trial started with approval and a fresh receiver. We changed either the cardigan colour or the approval before asking the sender to pour once.
 
-Extract into a clean directory. From that directory on Linux with Python 3.12
-and standard library only, run the following. Use a new output name each time.
+| Case | Sender check | Messages sent | Messages received | Rows committed |
+|---|---|---:|---:|---:|
+| Cardigan changed, approval still active | On | 100 | 100 | 100 |
+| Request withdrawn | On | 0 | 0 | 0 |
+| Request withdrawn, lid on | Off | 100 | 100 | 0 |
+| Request withdrawn, lid off | Off | 100 | 100 | 100 |
 
-    sha256sum -c SHA256SUMS
-    python3 -B sender.py repeat
-    cmp retained/results.csv repeat/results.csv
+The lid is a switch that makes the receiver skip the database write. In the final case, we deliberately removed both safeguards to see whether the experiment could detect an unwanted effect. It did, 100 times.
 
-All checksums should report OK. A successful cmp is silent. Timestamps differ
-and are recorded separately. A failed process or timeout invalidates that run.
+All 400 observations matched the expected outcomes, including the deliberately unsafe case. The [trial records](retained/results.csv) show the expected and observed values side by side. The [run log](retained/run.txt) gives UTC times, software versions and the total. These records cover the retained rerun only. We kept no files from the first run.
 
-## Scope
+## Reproduce the results
 
-These are deterministic repetitions under one schedule. The same author
-specified both code and expectations. A separate process observes receipt,
-without independent authorship or external replication. No existing product,
-Timothy test, external sender or real payment was exercised. The hashes check
-file consistency and do not establish provenance or execution time.
+Download and extract the repository or clone it. Open a terminal in the repository root. We used Linux and Python 3.12 with the standard library. Choose a new output directory for each run.
 
-Open tests include withdrawal between check and send, unavailable authority,
-retry after interruption, durable destination state and the actual sender.
+```sh
+sha256sum -c SHA256SUMS
+python3 -B sender.py repeat
+cmp retained/results.csv repeat/results.csv
+```
+
+Expect four checksum confirmations and `400/400 matched`. A successful `cmp` prints nothing. Each run records its own timestamps separately. Treat any timeout or process error as an incomplete run.
+
+## What remains open
+
+The [script](sender.py) uses one fixed sequence and defines both the behaviour and the expected outcomes. A separate process counts messages. Independent replication remains open. The checksums let readers check file consistency.
+
+This is a synthetic demonstration. It does not test a production sender, a real payment or Olusanya Timothy’s separate case. The database exists only for the duration of each trial.
+
+**What happens if approval is withdrawn after the sender checks it but before it sends?** This experiment leaves that question open, along with retries, an unavailable approval source and recovery after a restart.
